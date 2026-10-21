@@ -1,0 +1,17 @@
+{
+  "name": "laboratorio-web-seguro",
+  "version": "1.0.0",
+  "description": "Painel Administrativo e Simulador corrigido com Autenticação Integrada",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5",
+    "cookie-parser": "^1.4.6"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

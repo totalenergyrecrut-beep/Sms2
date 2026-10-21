@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Administrativo - Laboratório</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f4f6f9; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1 { color: #2c3e50; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; }
+        input[type="text"], input[type="password"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #3498db; color: white; border: none; padding: 10px 20px; font-size: 16px; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #2980b9; }
+        button.danger { background-color: #e74c3c; }
+        button.danger:hover { background-color: #c0392b; }
+        button.secondary { background-color: #7f8c8d; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f8f9fa; }
+        .hidden { display: none !important; }
+        .header-actions { display: flex; justify-content: space-between; align-items: center; }
+        .error-msg { color: #e74c3c; font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="login-section">
+        <h1>Acesso ao Painel Admin</h1>
+        <div class="form-group">
+            <label for="username">Utilizador</label>
+            <input type="text" id="username" placeholder="Introduza o utilizador admin">
+        </div>
+        <div class="form-group">
+            <label for="key">Chave de Acesso</label>
+            <input type="password" id="key" placeholder="Introduza a chave de acesso">
+        </div>
+        <button id="btn-login">Entrar no Painel</button>
+        <div id="login-error" class="error-msg"></div>
+    </div>
+
+    <div id="dashboard-section" class="hidden">
+        <div class="header-actions">
+            <h1>Painel de Controlo do Laboratório</h1>
+            <button id="btn-logout" class="secondary">Terminar Sessão</button>
+        </div>
+        <div style="margin-bottom: 20px; margin-top: 20px;">
+            <button id="btn-refresh">Atualizar Dados</button>
+            <button id="btn-clear" class="danger">Limpar Todo o Histórico</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID da Simulação</th>
+                    <th>Utilizador Capturado</th>
+                    <th>Senha Capturada</th>
+                    <th>Data / Hora</th>
+                </tr>
+            </thead>
+            <tbody id="logs-table-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const loginSection = document.getElementById('login-section');
+    const dashboardSection = document.getElementById('dashboard-section');
+    const loginError = document.getElementById('login-error');
+    const logsTableBody = document.getElementById('logs-table-body');
+
+    window.addEventListener('DOMContentLoaded', verificarSessaoAtiva);
+
+    async function verificarSessaoAtiva() {
+        try {
+            const res = await fetch('/api/admin/verificar');
+            const data = await res.json();
+            if (data.authenticated) mostrarDashboard();
+            else mostrarLogin();
+        } catch { mostrarLogin(); }
+    }
+
+    function mostrarDashboard() {
+        loginSection.classList.add('hidden');
+        dashboardSection.classList.remove('hidden');
+        carregarSimulacoes();
+    }
+
+    function mostrarLogin() {
+        loginSection.classList.remove('hidden');
+        dashboardSection.classList.add('hidden');
+    }
+
+    document.getElementById('btn-login').addEventListener('click', async () => {
+        const username = document.getElementById('username').value;
+        const key = document.getElementById('key').value;
+        try {
+            const response = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, key })
+            });
+            const result = await response.json();
+            if (response.ok && result.success) mostrarDashboard();
+            else loginError.textContent = result.error || 'Falha ao autenticar.';
+        } catch { loginError.textContent = 'Erro de rede.'; }
+    });
+
+    async function carregarSimulacoes() {
+        try {
+            const response = await fetch('/api/testes');
+            if (response.status === 401) return mostrarLogin();
+            const logs = await response.json();
+            logsTableBody.innerHTML = '';
+            if (logs.length === 0) {
+                logsTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum registo disponível.</td></tr>';
+                return;
+            }
+            logs.reverse().forEach(log => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${log.id}</td>
+                    <td><strong>${escapeHtml(log.usuarioTeste)}</strong></td>
+                    <td><code>${escapeHtml(log.senhaFicticia)}</code></td>
+                    <td>${new Date(log.timestamp).toLocaleString('pt-PT')}</td>
+                `;
+                logsTableBody.appendChild(tr);
+            });
+        } catch (err) { console.error(err); }
+    }
+
+    document.getElementById('btn-clear').addEventListener('click', async () => {
+        if (!confirm('Eliminar histórico?')) return;
+        const response = await fetch('/api/testes', { method: 'DELETE' });
+        if (response.ok) carregarSimulacoes();
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', carregarSimulacoes);
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+        await fetch('/api/admin/logout', { method: 'POST' });
+        mostrarLogin();
+    });
+
+    function escapeHtml(str) {
+        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+</script>
+</body>
+</html>

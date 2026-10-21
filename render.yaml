@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: Facebook.com....
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+    disk:
+      name: laboratorio_data
+      mountPath: /data
+      sizeGB: 1
